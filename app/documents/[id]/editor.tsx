@@ -1,7 +1,7 @@
 "use client";
 
 import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { extensions } from "../../../lib/content";
 import { Toolbar } from "./toolbar";
 
@@ -11,9 +11,10 @@ type Props = {
   content: JSONContent;
   version: number;
   canEdit: boolean;
+  children: ReactNode;
 };
 
-export function DocumentEditor({ id, title, content, version, canEdit }: Props) {
+export function DocumentEditor({ id, title, content, version, canEdit, children }: Props) {
   const [status, setStatus] = useState(canEdit ? "Saved" : "View only");
   const latest = useRef({ title, content, version });
   const unsaved = useRef(false);
@@ -91,6 +92,7 @@ export function DocumentEditor({ id, title, content, version, canEdit }: Props) 
         <span className="muted" role="status">
           {status}
         </span>
+        {children}
       </header>
       <input
         className="title"

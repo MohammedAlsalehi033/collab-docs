@@ -1,32 +1,34 @@
 "use server";
 
-import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { db } from "../db";
-import { users } from "../db/schema";
-import { deleteDocument } from "../lib/documents";
+import { deleteDocument, shareDocument } from "../lib/documents";
+import { AppError } from "../lib/errors";
+import { formAction } from "../lib/handlers";
 import { verifyPassword } from "../lib/password";
 import { createSession, deleteSession, requireUser } from "../lib/session";
+import { findUserByEmail } from "../lib/users";
 
-export async function login(_error: string, form: FormData) {
-  const email = String(form.get("email") ?? "").trim().toLowerCase();
-  const password = String(form.get("password") ?? "");
-  const [user] = await db.select().from(users).where(eq(users.email, email));
-  if (!user || !(await verifyPassword(password, user.password))) {
-    return "Wrong email or password.";
+export const login = formAction(async (_error: string, form: FormData) => {
+  const user = await findUserByEmail(form.get("email"));
+  if (!user || !(await verifyPassword(String(form.get("password")), user.password))) {
+    throw new AppError(401, "Wrong email or password.");
   }
   await createSession(user.id);
   redirect("/");
-}
+});
 
 export async function logout() {
   await deleteSession();
   redirect("/login");
 }
 
-export async function removeDocument(id: string) {
-  const user = await requireUser();
-  await deleteDocument(id, user.id);
+export const remove = formAction(async (id: string) => {
+  await deleteDocument(id, (await requireUser()).id);
   revalidatePath("/");
-}
+});
+
+export const share = formAction(async (id: string, _error: string, form: FormData) => {
+  await shareDocument(id, (await requireUser()).id, form.get("email"), form.get("role"));
+  revalidatePath(`/documents/${id}`);
+});

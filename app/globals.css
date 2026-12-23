@@ -22,8 +22,12 @@ main.narrow {
 
 header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 1rem;
+}
+
+header > :first-child {
+  margin-right: auto;
 }
 
 h1 {
@@ -46,6 +50,7 @@ input {
 }
 
 input,
+select,
 button {
   padding: 0.5rem 0.75rem;
   font: inherit;
@@ -71,12 +76,12 @@ button {
   color: #656d76;
 }
 
-.documents {
+.rows {
   padding: 0;
   list-style: none;
 }
 
-.documents li {
+.rows li {
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -119,7 +124,24 @@ button {
   overflow-wrap: anywhere;
 }
 
-.documents a {
+.rows > li > :first-child {
   flex: 1;
   overflow-wrap: anywhere;
+}
+
+.rows form,
+dialog form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+dialog {
+  width: min(480px, calc(100vw - 2rem));
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+}
+
+dialog h2 {
+  margin-top: 0;
 }

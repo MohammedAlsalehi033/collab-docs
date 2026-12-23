@@ -2,7 +2,7 @@
 
 A lightweight collaborative document editor, built with Next.js and TypeScript.
 
-Work in progress: login, documents and the rich-text editor work; sharing and file import come next.
+Work in progress: login, documents, the rich-text editor and sharing work; file import comes next.
 
 ## Run locally
 

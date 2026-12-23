@@ -8,7 +8,7 @@ type Item = { id: string; title: string; updatedAt: Date; owner?: string; role?:
 function DocumentList({ items, empty }: { items: Item[]; empty: string }) {
   if (!items.length) return <p className="muted">{empty}</p>;
   return (
-    <ul className="documents">
+    <ul className="rows">
       {items.map((item) => (
         <li key={item.id}>
           <a href={`/documents/${item.id}`}>{item.title}</a>

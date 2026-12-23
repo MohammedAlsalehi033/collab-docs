@@ -2,6 +2,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { documentShares, documents, users } from "../db/schema";
 import { parseContent } from "./content";
+import { AppError } from "./errors";
+import { findUserByEmail } from "./users";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -49,22 +51,29 @@ export async function findDocument(id: string, userId: string) {
     )
     .where(eq(documents.id, id));
   if (!row) return null;
-  const role = row.document.ownerId === userId ? ("owner" as const) : row.sharedRole;
+  const role: Role | null = row.document.ownerId === userId ? "owner" : row.sharedRole;
   return role && { ...row.document, role };
 }
 
-type SaveInput = { title?: unknown; content?: unknown; version?: unknown };
+type Role = "owner" | "editor" | "viewer";
+
+/** Every change goes through here, so the access rules live in one place. */
+async function requireRole(id: string, userId: string, ...allowed: Role[]) {
+  const document = await findDocument(id, userId);
+  if (!document) throw new AppError(404, "Document not found.");
+  if (!allowed.includes(document.role)) {
+    throw new AppError(403, "You do not have permission to do this.");
+  }
+}
+
+type SaveInput = { title?: unknown; content?: unknown; version?: unknown } | null;
 
 export async function saveDocument(id: string, userId: string, input: SaveInput) {
-  const document = await findDocument(id, userId);
-  if (!document) return { status: 404, error: "Document not found." };
-  if (document.role === "viewer") {
-    return { status: 403, error: "You can only view this document." };
-  }
+  await requireRole(id, userId, "owner", "editor");
 
   const content = parseContent(input?.content);
-  if (!content || typeof input.title !== "string" || !Number.isInteger(input.version)) {
-    return { status: 400, error: "This document is not valid." };
+  if (!content || typeof input?.title !== "string" || !Number.isInteger(input.version)) {
+    throw new AppError(400, "This document is not valid.");
   }
 
   // Matching on the version means an outdated save can never overwrite a newer one.
@@ -78,17 +87,47 @@ export async function saveDocument(id: string, userId: string, input: SaveInput)
     })
     .where(and(eq(documents.id, id), eq(documents.version, input.version as number)))
     .returning({ version: documents.version });
-  return saved
-    ? { status: 200, version: saved.version }
-    : { status: 409, error: "A newer version exists. Copy your changes, then reload." };
+  if (!saved) throw new AppError(409, "A newer version exists. Copy your changes, then reload.");
+  return saved;
 }
 
-/** Only the owner can delete. Shares are removed with the document. */
+/** Shares are removed with the document. */
 export async function deleteDocument(id: string, userId: string) {
-  if (!UUID.test(id)) return false;
-  const deleted = await db
-    .delete(documents)
-    .where(and(eq(documents.id, id), eq(documents.ownerId, userId)))
-    .returning({ id: documents.id });
-  return deleted.length > 0;
+  await requireRole(id, userId, "owner");
+  await db.delete(documents).where(eq(documents.id, id));
+}
+
+export async function listPeople(id: string, userId: string) {
+  await requireRole(id, userId, "owner");
+  return db
+    .select({ name: users.name, email: users.email, role: documentShares.role })
+    .from(documentShares)
+    .innerJoin(users, eq(users.id, documentShares.userId))
+    .where(eq(documentShares.documentId, id))
+    .orderBy(users.name);
+}
+
+/** Adds a person, changes their role, or removes them when the role is "none". */
+export async function shareDocument(id: string, ownerId: string, email: unknown, role: unknown) {
+  await requireRole(id, ownerId, "owner");
+
+  const person = await findUserByEmail(email);
+  if (!person) throw new AppError(404, "No user has this email address.");
+  if (person.id === ownerId) throw new AppError(400, "You already own this document.");
+
+  if (role === "none") {
+    await db
+      .delete(documentShares)
+      .where(and(eq(documentShares.documentId, id), eq(documentShares.userId, person.id)));
+  } else if (role === "editor" || role === "viewer") {
+    await db
+      .insert(documentShares)
+      .values({ documentId: id, userId: person.id, role })
+      .onConflictDoUpdate({
+        target: [documentShares.documentId, documentShares.userId],
+        set: { role },
+      });
+  } else {
+    throw new AppError(400, "Choose Editor or Viewer.");
+  }
 }

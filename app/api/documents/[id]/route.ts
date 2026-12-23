@@ -1,23 +1,17 @@
 import { saveDocument } from "../../../../lib/documents";
+import { AppError } from "../../../../lib/errors";
+import { api } from "../../../../lib/handlers";
 import { getUser } from "../../../../lib/session";
 
 const MAX_LENGTH = 1_000_000;
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export const PATCH = api(async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
   const user = await getUser();
-  if (!user) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  if (!user) throw new AppError(401, "Please sign in again.");
 
   const text = await request.text();
-  if (text.length > MAX_LENGTH) {
-    return Response.json({ error: "This document is too large." }, { status: 413 });
-  }
-  let input;
-  try {
-    input = JSON.parse(text);
-  } catch {
-    return Response.json({ error: "This document is not valid." }, { status: 400 });
-  }
+  if (text.length > MAX_LENGTH) throw new AppError(413, "This document is too large.");
 
-  const { status, ...body } = await saveDocument((await params).id, user.id, input);
-  return Response.json(body, { status });
-}
+  const input = await new Response(text).json().catch(() => null);
+  return saveDocument((await params).id, user.id, input);
+});

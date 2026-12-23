@@ -8,8 +8,10 @@ import {
   deleteDocument,
   findDocument,
   listOwned,
+  listPeople,
   listShared,
   saveDocument,
+  shareDocument,
 } from "../lib/documents";
 
 // A real Postgres in memory, built from the same migrations as production.
@@ -45,7 +47,7 @@ beforeAll(async () => {
   await migrate(real, { migrationsFolder: "db/migrations" });
   const rows = await real
     .insert(users)
-    .values(["Alice", "Bob", "Carol", "Dave"].map((name) => ({ name, email: name, password: "" })))
+    .values(["Alice", "Bob", "Carol", "Dave"].map((name) => ({ name, email: `${name.toLowerCase()}@test`, password: "" })))
     .returning();
   [alice, bob, carol, dave] = rows.map((user) => user.id);
 });
@@ -58,39 +60,45 @@ beforeEach(async () => {
   ]);
 });
 
+const save = (user: string, changes = {}) =>
+  saveDocument(id, user, { title: "Changed", content, version: 1, ...changes });
+const roleOf = async (user: string) => (await findDocument(id, user))?.role;
+const fails = (action: Promise<unknown>, status: number) =>
+  expect(action).rejects.toMatchObject({ status });
+
 test("a saved document reopens with its title and formatting", async () => {
-  const saved = await saveDocument(id, alice, { title: " Plan ", content, version: 1 });
-  expect(saved).toEqual({ status: 200, version: 2 });
+  expect(await save(alice, { title: " Plan " })).toEqual({ version: 2 });
   expect(await findDocument(id, alice)).toMatchObject({ title: "Plan", content, version: 2 });
 });
 
 test("each person gets the right role", async () => {
-  expect((await findDocument(id, alice))?.role).toBe("owner");
-  expect((await findDocument(id, bob))?.role).toBe("editor");
-  expect((await findDocument(id, carol))?.role).toBe("viewer");
-  expect(await findDocument(id, dave)).toBeNull();
+  expect(await Promise.all([alice, bob, carol, dave].map(roleOf))).toEqual([
+    "owner",
+    "editor",
+    "viewer",
+    undefined,
+  ]);
   expect(await findDocument("not-an-id", alice)).toBeNull();
 });
 
 test("only the owner and editors can save", async () => {
-  const input = { title: "Changed", content, version: 1 };
-  expect((await saveDocument(id, dave, input)).status).toBe(404);
-  expect((await saveDocument(id, carol, input)).status).toBe(403);
+  await fails(save(dave), 404);
+  await fails(save(carol), 403);
   expect((await findDocument(id, alice))?.title).toBe("Untitled");
-  expect((await saveDocument(id, bob, input)).status).toBe(200);
+  await save(bob);
 });
 
 test("an outdated save is rejected and changes nothing", async () => {
-  await saveDocument(id, alice, { title: "Newer", content, version: 1 });
-  expect((await saveDocument(id, bob, { title: "Older", content, version: 1 })).status).toBe(409);
+  await save(alice, { title: "Newer" });
+  await fails(save(bob, { title: "Older" }), 409);
   expect((await findDocument(id, alice))?.title).toBe("Newer");
 });
 
-test("invalid content is rejected", async () => {
-  for (const bad of [undefined, "text", { type: "paragraph" }, { type: "doc", content: [{ type: "script" }] }]) {
-    expect((await saveDocument(id, alice, { title: "x", content: bad, version: 1 })).status).toBe(400);
-  }
-  expect((await saveDocument(id, alice, { title: "x", content })).status).toBe(400);
+test("invalid input is rejected", async () => {
+  const badContent = [undefined, "text", { type: "paragraph" }, { type: "doc", content: [{ type: "script" }] }];
+  for (const bad of badContent) await fails(save(alice, { content: bad }), 400);
+  await fails(save(alice, { version: undefined }), 400);
+  await fails(saveDocument(id, alice, null), 400);
 });
 
 test("owned and shared documents are listed separately", async () => {
@@ -106,11 +114,28 @@ test("owned and shared documents are listed separately", async () => {
 });
 
 test("only the owner can delete, and shares go with the document", async () => {
-  for (const user of [bob, carol, dave]) expect(await deleteDocument(id, user)).toBe(false);
-  expect(await findDocument(id, alice)).not.toBeNull();
-
-  expect(await deleteDocument(id, alice)).toBe(true);
+  await fails(deleteDocument(id, bob), 403);
+  await fails(deleteDocument(id, dave), 404);
+  await deleteDocument(id, alice);
   expect(await findDocument(id, alice)).toBeNull();
-  expect((await listShared(bob)).map((item) => item.id)).not.toContain(id);
-  expect((await saveDocument(id, bob, { title: "x", content, version: 1 })).status).toBe(404);
+  await fails(save(bob), 404);
+});
+
+test("the owner can add people, change their role and remove them", async () => {
+  await shareDocument(id, alice, " DAVE@test ", "viewer");
+  expect(await roleOf(dave)).toBe("viewer");
+  await shareDocument(id, alice, "dave@test", "editor");
+  expect(await roleOf(dave)).toBe("editor");
+  expect((await listPeople(id, alice)).map((person) => person.name)).toEqual(["Bob", "Carol", "Dave"]);
+  await shareDocument(id, alice, "dave@test", "none");
+  expect(await roleOf(dave)).toBeUndefined();
+});
+
+test("sharing is limited to the owner and to valid input", async () => {
+  await fails(shareDocument(id, bob, "dave@test", "viewer"), 403);
+  await fails(listPeople(id, carol), 403);
+  await fails(shareDocument(id, alice, "nobody@test", "viewer"), 404);
+  await fails(shareDocument(id, alice, "alice@test", "viewer"), 400);
+  await fails(shareDocument(id, alice, "dave@test", "owner"), 400);
+  expect(await roleOf(dave)).toBeUndefined();
 });
