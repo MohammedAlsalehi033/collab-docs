@@ -1,9 +1,19 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
+import Code from "@tiptap/extension-code";
+import CodeBlock from "@tiptap/extension-code-block";
 import StarterKit from "@tiptap/starter-kit";
 import { AppError } from "./errors";
 
 // Used by the editor and by the server, so both accept the same formatting.
-export const extensions = [StarterKit.configure({ heading: { levels: [1, 2, 3] } })];
+export const extensions = [
+  StarterKit.configure({ heading: { levels: [1, 2, 3] }, code: false, codeBlock: false }),
+  Code.extend({ excludes: "" }), // lets code also be bold or a link
+  CodeBlock.extend({
+    // The default drops code blocks whose fence is indented.
+    parseMarkdown: ({ lang, text }, { createNode, createTextNode }) =>
+      createNode("codeBlock", { language: lang || null }, text ? [createTextNode(text)] : []),
+  }),
+];
 
 const MAX_LENGTH = 2_000_000;
 const schema = getSchema(extensions);

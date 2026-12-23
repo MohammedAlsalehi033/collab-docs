@@ -24,6 +24,17 @@ test("unsupported Markdown is kept as text, not lost", async () => {
   expect(image).toContain("https://example.com/x.png");
 });
 
+test("Markdown common in README files is accepted", async () => {
+  const codeLink = await textOf("a.md", "[`code`](https://example.com) and **`bold`**");
+  expect(codeLink).toContain("https://example.com");
+
+  const badge = await textOf("a.md", "[![build](https://img.test/x.svg)](https://ci.test)");
+  expect(badge).toContain("https://ci.test");
+  expect(badge).not.toContain("img.test");
+
+  expect(await textOf("a.md", "Run:\n\n  ```bash\n  npm test\n  ```")).toContain("npm test");
+});
+
 test("plain text keeps its lines and is not read as Markdown", async () => {
   const { content } = await read("NOTES.TXT", "# not a heading\r\n\r\nlast");
   expect(content.content?.map((node) => node.content?.[0]?.text)).toEqual([
@@ -34,8 +45,9 @@ test("plain text keeps its lines and is not read as Markdown", async () => {
 });
 
 test("empty files become empty documents", async () => {
-  for (const name of ["a.txt", "a.md"]) {
-    expect((await read(name, "")).content).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+  const files = [["a.txt", ""], ["a.md", ""], ["a.md", "[ref]: https://example.com"]];
+  for (const [name, text] of files) {
+    expect((await read(name, text)).content).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
   }
 });
 

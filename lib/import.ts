@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { extensions, parseContent } from "./content";
 import { AppError } from "./errors";
@@ -11,7 +12,15 @@ export const importRules = { accept: ".txt,.md", hint: `.txt or .md, up to ${MAX
 const markdown = new MarkdownManager({ extensions, markedOptions: { gfm: false } });
 
 // The editor has no images, so "![text](url)" becomes the link "[text](url)".
-const parseMarkdown = (text: string) => markdown.parse(text.replace(/!(?=\[[^\]]*\]\()/g, ""));
+const parseMarkdown = (text: string) =>
+  dropRepeatedMarks(markdown.parse(text.replace(/!(?=\[[^\]]*\][([])/g, "")));
+
+// A link inside a link, common in README badges, is not allowed. Keeps the outer one.
+const dropRepeatedMarks = (node: JSONContent): JSONContent => ({
+  ...node,
+  marks: node.marks?.filter((mark, i, all) => all.findLastIndex((m) => m.type === mark.type) === i),
+  content: node.content?.map(dropRepeatedMarks),
+});
 
 const plainText = (text: string) => ({
   type: "doc",
@@ -31,5 +40,6 @@ export async function readFile(file: File) {
   if (/[\0\uFFFD]/.test(text)) throw new AppError(415, "This file is not readable text (UTF-8).");
 
   const isMarkdown = type.toLowerCase() === "md" && text.trim();
-  return { title, content: parseContent(isMarkdown ? parseMarkdown(text) : plainText(text)) };
+  const content = isMarkdown ? parseMarkdown(text) : plainText(text);
+  return { title, content: parseContent(content.content?.length ? content : plainText("")) };
 }
