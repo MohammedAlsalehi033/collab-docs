@@ -1,0 +1,11 @@
+node_modules
+.next
+.vercel
+.env*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+
+# private working notes
+NOTES.md
