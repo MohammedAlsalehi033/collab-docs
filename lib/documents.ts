@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "../db";
-import { documentShares, documents, users } from "../db/schema";
+import { documentShares, documents, documentVersions, users } from "../db/schema";
 import { requireRole } from "./access";
 import { parseContent } from "./content";
 import { AppError } from "./errors";
@@ -13,22 +13,47 @@ const cleanTitle = (title: string) => title.trim().slice(0, 200) || "Untitled";
 type NewDocument = { title?: string; content?: JSONContent };
 
 export async function createDocument(ownerId: string, { title = "", content }: NewDocument = {}) {
-  const [document] = await db
-    .insert(documents)
-    .values({ ownerId, title: cleanTitle(title), content })
-    .returning({ id: documents.id });
-  return document.id;
+  return db.transaction(async (tx) => {
+    const [document] = await tx
+      .insert(documents)
+      .values({ ownerId, title: cleanTitle(title), content })
+      .returning();
+    await tx
+      .insert(documentVersions)
+      .values({ ...document, documentId: document.id, userId: ownerId });
+    return document.id;
+  });
 }
 
-export function listOwned(userId: string) {
+/** Anyone who can read a document can make their own copy of it. */
+export async function copyDocument(id: string, userId: string) {
+  const { title, content } = await requireRole(id, userId, "owner", "editor", "viewer");
+  return createDocument(userId, { title: `Copy of ${title}`, content: content as JSONContent });
+}
+
+// The text of a document: formatting does not split words, but blocks and line breaks do.
+const plainText = sql`(
+  select string_agg(coalesce(node ->> 'text', ' '), '' order by position)
+  from jsonb_path_query(
+    ${documents.content},
+    'strict $.** ? (@.type == "text" || @.type == "hardBreak" || exists(@.content))'
+  ) with ordinality as nodes(node, position)
+)`;
+
+const matches = (search: string) =>
+  search
+    ? sql`strpos(lower(${documents.title} || ' ' || coalesce(${plainText}, '')), lower(${search})) > 0`
+    : undefined;
+
+export function listOwned(userId: string, search = "") {
   return db
     .select({ id: documents.id, title: documents.title, updatedAt: documents.updatedAt })
     .from(documents)
-    .where(eq(documents.ownerId, userId))
+    .where(and(eq(documents.ownerId, userId), matches(search)))
     .orderBy(desc(documents.updatedAt));
 }
 
-export function listShared(userId: string) {
+export function listShared(userId: string, search = "") {
   return db
     .select({
       id: documents.id,
@@ -40,37 +65,94 @@ export function listShared(userId: string) {
     .from(documentShares)
     .innerJoin(documents, eq(documents.id, documentShares.documentId))
     .innerJoin(users, eq(users.id, documents.ownerId))
-    .where(eq(documentShares.userId, userId))
+    .where(and(eq(documentShares.userId, userId), matches(search)))
     .orderBy(desc(documents.updatedAt));
 }
 
 type SaveInput = { title?: unknown; content?: unknown; version?: unknown } | null;
 
-export async function saveDocument(id: string, userId: string, input: SaveInput) {
+export async function saveDocument(
+  id: string,
+  userId: string,
+  input: SaveInput,
+  isRestore = false,
+) {
   await requireRole(id, userId, "owner", "editor");
 
   if (typeof input?.title !== "string" || !Number.isInteger(input.version)) {
     throw new AppError(400, "This document is not valid.");
   }
 
-  // The lock and the version make sure a save can never overwrite someone else's work.
-  const [saved] = await db
-    .update(documents)
-    .set({
-      title: cleanTitle(input.title),
-      content: parseContent(input.content),
-      version: sql`${documents.version} + 1`,
-      updatedAt: new Date(),
-      ...hold(userId),
+  const version = input.version as number;
+  const changes = {
+    title: cleanTitle(input.title),
+    content: parseContent(input.content),
+    version: version + 1,
+  };
+  return db.transaction(async (tx) => {
+    // The lock and the version make sure a save can never overwrite someone else's work.
+    const saved = await tx
+      .update(documents)
+      .set({ ...changes, updatedAt: new Date(), ...hold(userId) })
+      .where(and(eq(documents.id, id), eq(documents.version, version), canHold(userId)))
+      .returning({ id: documents.id });
+    if (!saved.length) {
+      throw new AppError(409, "Someone else has edited this. Copy your changes, then reload.");
+    }
+
+    // Autosave runs all the time, so one person's saves within 10 minutes share one version.
+    // The original and the state before a restore are always kept.
+    const { documentId, createdAt } = documentVersions;
+    const updated = await tx
+      .update(documentVersions)
+      .set({ ...changes, savedAt: new Date() })
+      .where(
+        and(
+          eq(documentId, id),
+          eq(documentVersions.userId, userId),
+          gt(documentVersions.version, 1),
+          sql`${documentVersions.version} = (select max(version) from document_versions where document_id = ${id})`,
+          gt(createdAt, sql`now() - interval '10 minutes'`),
+          sql`not ${isRestore}::boolean`,
+        ),
+      )
+      .returning({ version: documentVersions.version });
+    if (!updated.length) {
+      await tx.insert(documentVersions).values({ ...changes, documentId: id, userId });
+    }
+    return { version: changes.version };
+  });
+}
+
+/** Viewers cannot see earlier versions: they may contain text that was removed on purpose. */
+export async function listVersions(id: string, userId: string) {
+  await requireRole(id, userId, "owner", "editor");
+  return db
+    .select({
+      version: documentVersions.version,
+      title: documentVersions.title,
+      name: users.name,
+      savedAt: documentVersions.savedAt,
     })
+    .from(documentVersions)
+    .innerJoin(users, eq(users.id, documentVersions.userId))
+    .where(eq(documentVersions.documentId, id))
+    .orderBy(desc(documentVersions.version));
+}
+
+type RestoreInput = { restore?: unknown; version?: unknown } | null;
+
+/** Saves an earlier version as the newest one, under the same rules as any other save. */
+export async function restoreVersion(id: string, userId: string, input: RestoreInput) {
+  await requireRole(id, userId, "owner", "editor");
+  const [earlier] = await db
+    .select()
+    .from(documentVersions)
     .where(
-      and(eq(documents.id, id), eq(documents.version, input.version as number), canHold(userId)),
-    )
-    .returning({ version: documents.version });
-  if (!saved) {
-    throw new AppError(409, "Someone else has edited this. Copy your changes, then reload.");
-  }
-  return saved;
+      and(eq(documentVersions.documentId, id), sql`${documentVersions.version}::text = ${String(input?.restore)}`),
+    );
+  if (!earlier) throw new AppError(404, "Version not found.");
+  return saveDocument(id, userId, { ...earlier, version: input?.version }, true);
 }
 
 /** Shares are removed with the document. */

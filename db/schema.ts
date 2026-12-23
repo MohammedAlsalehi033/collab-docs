@@ -66,6 +66,25 @@ export const documentShares = pgTable(
   ],
 );
 
+// Earlier states of a document. Version 1 is the original; the newest one is the current state.
+export const documentVersions = pgTable(
+  "document_versions",
+  {
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    content: jsonb("content").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+    savedAt: time("saved_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.documentId, t.version] })],
+);
+
 export const sessions = pgTable("sessions", {
   // SHA-256 of the cookie token, so a leaked table cannot be used to log in
   id: text("id").primaryKey(),

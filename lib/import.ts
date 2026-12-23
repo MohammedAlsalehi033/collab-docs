@@ -1,15 +1,12 @@
 import type { JSONContent } from "@tiptap/core";
-import { MarkdownManager } from "@tiptap/markdown";
-import { extensions, parseContent } from "./content";
+import { parseContent } from "./content";
 import { AppError } from "./errors";
+import { markdown } from "./markdown";
 
 const MAX_KB = 500;
 const FILE_NAME = /^(.*)\.(txt|md)$/i;
 
 export const importRules = { accept: ".txt,.md", hint: `.txt or .md, up to ${MAX_KB} KB` };
-
-// Without GFM, tables and task lists stay as plain text instead of being dropped.
-const markdown = new MarkdownManager({ extensions, markedOptions: { gfm: false } });
 
 // The editor has no images, so "![text](url)" becomes the link "[text](url)".
 const parseMarkdown = (text: string) =>

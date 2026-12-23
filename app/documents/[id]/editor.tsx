@@ -2,6 +2,7 @@
 
 import { EditorContent, type JSONContent } from "@tiptap/react";
 import type { ReactNode } from "react";
+import { HistoryDialog } from "./history-dialog";
 import { Toolbar } from "./toolbar";
 import { useDocument } from "./use-document";
 
@@ -14,10 +15,8 @@ type Props = {
 };
 
 export function DocumentEditor({ id, children, ...initial }: Props) {
-  const { editor, title, status, lock, handedOver, waiting, rename, edit, leave } = useDocument(
-    id,
-    initial,
-  );
+  const page = useDocument(id, initial);
+  const { editor, title, status, lock, handedOver, waiting, rename, edit, leave } = page;
   const canEdit = lock?.canEdit ?? false;
   const canAsk = lock?.mayEdit && !waiting && (lock.isOwner || (!lock.holder && !lock.takeover));
   return (
@@ -37,6 +36,19 @@ export function DocumentEditor({ id, children, ...initial }: Props) {
         </span>
         {children}
       </header>
+      <div className="actions">
+        <button onClick={page.copy}>Make a copy</button>
+        {lock?.mayEdit && (
+          <HistoryDialog
+            versions={page.versions}
+            canRestore={canEdit}
+            load={page.loadVersions}
+            restore={page.restore}
+          />
+        )}
+        <button onClick={page.exportMarkdown}>Export Markdown</button>
+        <button onClick={page.exportPdf}>Export PDF</button>
+      </div>
       {lock && !canEdit && (lock.mayEdit || lock.holder) && (
         <p className="notice" role="status">
           <span>
@@ -48,6 +60,7 @@ export function DocumentEditor({ id, children, ...initial }: Props) {
           {canAsk && <button onClick={edit}>Edit</button>}
         </p>
       )}
+      <h1 className="print-title">{title}</h1>
       <input
         className="title"
         aria-label="Title"

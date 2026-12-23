@@ -2,7 +2,7 @@
 
 A lightweight collaborative document editor, built with Next.js and TypeScript.
 
-Work in progress: login, documents, the rich-text editor, sharing, file import, the edit lock and rate limits work.
+Work in progress: login, documents, the rich-text editor, sharing, file import, the edit lock, rate limits, export, copies, search and version history work.
 
 ## Run locally
 
@@ -33,6 +33,21 @@ Only `.txt` and `.md` files can be imported, up to 500 KB each. Each file become
 - Markdown headings, bold, italic, lists, links, quotes and code keep their formatting.
 - Tables, task lists and raw HTML are kept as plain text. Images become links.
 - Word files (`.docx`) are out of scope.
+
+## Export, copies and search
+
+- **Export Markdown** downloads a `.md` file that can be imported again. Underline is written as `<u>`, because Markdown has no underline.
+- **Export PDF** opens the browser's print window with a clean layout. Choose "Save as PDF" there.
+- **Make a copy** creates a new document owned by the person who copies it. Anyone who can open a document can export or copy it.
+- **Search** looks through the titles and text of the documents a user owns or has been given access to.
+
+## Version history
+
+Owners and editors can open **History** and restore an earlier version.
+
+- One person's saves within 10 minutes count as one version. The original is always kept.
+- Restoring adds a new version, so nothing is lost and it can be undone.
+- Viewers cannot see the history, because it may contain text that was removed on purpose.
 
 ## Rate limits
 

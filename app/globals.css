@@ -132,6 +132,7 @@ button,
 }
 
 .actions,
+.search,
 .rows form,
 dialog form {
   display: flex;
@@ -147,6 +148,32 @@ dialog {
 
 dialog h2 {
   margin-top: 0;
+}
+
+.actions {
+  flex-wrap: wrap;
+}
+
+.search,
+header + .actions {
+  margin: 1rem 0;
+}
+
+.tiptap h1 {
+  font-size: 1.75rem;
+}
+
+.tiptap h2 {
+  font-size: 1.4rem;
+}
+
+.tiptap h3 {
+  font-size: 1.15rem;
+}
+
+.print-title {
+  display: none;
+  font-size: 2rem;
 }
 
 .button {
@@ -171,4 +198,23 @@ dialog h2 {
   padding: 0.5rem 0.75rem;
   background: #f6f8fa;
   border-radius: 4px;
+}
+
+@media print {
+  header,
+  .actions,
+  .notice,
+  .title,
+  .toolbar {
+    display: none;
+  }
+
+  .print-title {
+    display: block;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
 }

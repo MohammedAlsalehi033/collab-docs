@@ -4,6 +4,7 @@ import { extensions } from "../../../lib/content";
 import type { AppError } from "../../../lib/errors";
 import type { LockState } from "../../../lib/lock";
 import { send } from "../../../lib/send";
+import type { Version } from "./history-dialog";
 
 const SAVE_AFTER = 1000;
 const RETRY_AFTER = 5000;
@@ -18,6 +19,7 @@ export function useDocument(id: string, initial: Content) {
   const [title, setTitle] = useState(initial.title);
   const [status, setStatus] = useState("Opening...");
   const [lock, setLock] = useState<LockState>();
+  const [versions, setVersions] = useState<Version[]>([]);
   const [handedOver, setHandedOver] = useState(false);
   const { current: doc } = useRef({
     ...initial,
@@ -72,6 +74,20 @@ export function useDocument(id: string, initial: Content) {
       if (retry) timers.save = setTimeout(() => enqueue(save), RETRY_AFTER);
       return false;
     }
+  }
+
+  /** Runs a task once everything is saved. Returns whether it worked. */
+  function afterSave(task: () => Promise<unknown>) {
+    return enqueue(async () => {
+      if (!(await save())) return false;
+      try {
+        await task();
+        return true;
+      } catch (thrown) {
+        alert((thrown as AppError).message);
+        return false;
+      }
+    });
   }
 
   async function check(action = doc.wantsEdit ? "edit" : "watch") {
@@ -142,6 +158,7 @@ export function useDocument(id: string, initial: Content) {
     title,
     status,
     lock,
+    versions,
     handedOver,
     waiting: doc.wantsEdit,
     rename(title: string) {
@@ -152,6 +169,32 @@ export function useDocument(id: string, initial: Content) {
       doc.wantsEdit = true;
       setHandedOver(false);
       enqueue(check);
+    },
+    copy: () =>
+      afterSave(async () => {
+        const body = new FormData();
+        body.append("copy", id);
+        window.location.href = (await send("/api/documents", { method: "POST", body })).url;
+      }),
+    loadVersions: () =>
+      afterSave(async () => setVersions(await (await send(`${url}/versions`, {})).json())),
+    restore: (restore: number) =>
+      afterSave(async () => {
+        const body = JSON.stringify({ restore, version: doc.version });
+        await send(`${url}/versions`, { method: "POST", body });
+        await check(); // loads the restored content
+      }),
+    async exportMarkdown() {
+      const { markdown } = await import("../../../lib/markdown");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([markdown.serialize(editor!.getJSON())]));
+      link.download = `${title || "Untitled"}.md`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    },
+    exportPdf() {
+      document.title = title; // the browser suggests this as the file name
+      window.print();
     },
     async leave() {
       await enqueue(save);

@@ -3,14 +3,17 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { documentShares, documents, rateLimits, users } from "../db/schema";
+import { documentShares, documents, documentVersions, rateLimits, users } from "../db/schema";
 import { findDocument } from "../lib/access";
 import {
+  copyDocument,
   createDocument,
   deleteDocument,
   listOwned,
   listPeople,
   listShared,
+  listVersions,
+  restoreVersion,
   saveDocument,
   shareDocument,
 } from "../lib/documents";
@@ -213,4 +216,72 @@ test("the rate limit blocks only the key that went over it, until the minute is 
   await db.update(rateLimits).set({ resetAt: sql`now() - interval '1 second'` });
   await limit("a", 3);
   expect(await db.select().from(rateLimits)).toMatchObject([{ key: "a", count: 1 }]);
+});
+
+test("anyone with access can copy a document, and the copy is their own", async () => {
+  await save(alice);
+  const copy = await copyDocument(id, carol);
+  expect(await findDocument(copy, carol)).toMatchObject({ title: "Copy of Changed", content, role: "owner" });
+  expect(await findDocument(copy, alice)).toBeNull();
+  await fails(copyDocument(id, dave), 404);
+});
+
+test("search finds titles and text, only in documents the user can open", async () => {
+  const text = (text: string, ...marks: string[]) => ({
+    type: "text",
+    text,
+    marks: marks.map((type) => ({ type })),
+  });
+  await save(alice, {
+    title: "Budget",
+    content: {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [text("Say \"Zeb"), text("ra", "bold"), text("\" 100%")] },
+        { type: "paragraph", content: [text("next")] },
+      ],
+    },
+  });
+  const found = async (user: string, search: string) =>
+    [...(await listOwned(user, search)), ...(await listShared(user, search))].some(
+      (document) => document.id === id,
+    );
+  for (const search of ["budg", "zebra", '"zebra" 100%']) {
+    expect(await found(alice, search)).toBe(true);
+    expect(await found(bob, search)).toBe(true);
+    expect(await found(dave, search)).toBe(false);
+  }
+  for (const search of ["paragraph", "bold", "100%next", "1_0"]) {
+    expect(await found(alice, search)).toBe(false);
+  }
+});
+
+const history = async () => (await listVersions(id, alice)).map(({ version, name }) => [version, name]);
+
+test("the history keeps the original and one version per person and 10 minutes", async () => {
+  await save(alice);
+  await save(alice, { version: 2 });
+  expect(await history()).toEqual([[3, "Alice"], [1, "Alice"]]);
+
+  await db.update(documentVersions).set({ createdAt: sql`now() - interval '11 minutes'` });
+  await save(alice, { version: 3 });
+  await release(alice);
+  await save(bob, { version: 4 });
+  expect(await history()).toEqual([[5, "Bob"], [4, "Alice"], [3, "Alice"], [1, "Alice"]]);
+});
+
+test("restoring brings back an earlier version and keeps the newer one", async () => {
+  await save(alice, { title: "Mistake" });
+  expect(await restoreVersion(id, alice, { restore: 1, version: 2 })).toEqual({ version: 3 });
+  expect(await findDocument(id, alice)).toMatchObject({ title: "Untitled", version: 3 });
+  expect((await listVersions(id, alice)).map(({ title }) => title)).toEqual(["Untitled", "Mistake", "Untitled"]);
+
+  await fails(restoreVersion(id, alice, { restore: 99, version: 3 }), 404);
+  await fails(restoreVersion(id, bob, { restore: 1, version: 3 }), 409); // Alice has the lock
+});
+
+test("viewers and outsiders cannot see or restore earlier versions", async () => {
+  await fails(listVersions(id, carol), 403);
+  await fails(restoreVersion(id, carol, { restore: 1, version: 1 }), 403);
+  await fails(listVersions(id, dave), 404);
 });

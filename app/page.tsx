@@ -25,9 +25,15 @@ function DocumentList({ items, empty }: { items: Item[]; empty: string }) {
   );
 }
 
-export default async function Home() {
+type Props = { searchParams: Promise<{ q?: string | string[] }> };
+
+export default async function Home({ searchParams }: Props) {
   const user = await requireUser();
-  const [owned, shared] = await Promise.all([listOwned(user.id), listShared(user.id)]);
+  const search = String((await searchParams).q ?? "").trim();
+  const [owned, shared] = await Promise.all([
+    listOwned(user.id, search),
+    listShared(user.id, search),
+  ]);
   return (
     <main>
       <header>
@@ -42,10 +48,14 @@ export default async function Home() {
         </form>
         <ImportButton {...importRules} />
       </div>
+      <form className="search">
+        <input type="search" name="q" aria-label="Search" placeholder="Search titles and text" defaultValue={search} />
+        <button>Search</button>
+      </form>
       <h2>Owned by me</h2>
-      <DocumentList items={owned} empty="You have no documents yet." />
+      <DocumentList items={owned} empty={search ? "No matches." : "You have no documents yet."} />
       <h2>Shared with me</h2>
-      <DocumentList items={shared} empty="Nothing has been shared with you yet." />
+      <DocumentList items={shared} empty={search ? "No matches." : "Nothing has been shared with you yet."} />
     </main>
   );
 }
