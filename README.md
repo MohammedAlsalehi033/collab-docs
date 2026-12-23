@@ -2,15 +2,18 @@
 
 A lightweight collaborative document editor, built with Next.js and TypeScript.
 
-Work in progress: only the project setup is in place so far.
+Work in progress: login works; documents and sharing come next.
 
 ## Run locally
 
-Requires Node.js 20.9 or later.
+Requires Node.js 22.18 or later and a Postgres database, such as a free [Neon](https://neon.com) one.
 
 ```bash
 npm install
+cp .env.example .env.local   # then fill in your database URLs
+npm run db:migrate           # create the tables
+npm run db:seed              # add the demo users
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. The demo accounts are shown on the login page.

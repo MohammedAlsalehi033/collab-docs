@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed": "node --env-file-if-exists=.env.local db/seed.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
@@ -23,5 +24,9 @@
     "@types/react-dom": "^19.3.0",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.1.2"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
   }
 }

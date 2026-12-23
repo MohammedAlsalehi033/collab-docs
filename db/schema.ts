@@ -17,6 +17,7 @@ export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
+  // scrypt hash, see lib/password.ts
   password: text("password").notNull(),
 });
 
@@ -64,3 +65,12 @@ export const documentShares = pgTable(
     check("document_shares_role_check", sql`${t.role} in ('editor', 'viewer')`),
   ],
 );
+
+export const sessions = pgTable("sessions", {
+  // SHA-256 of the cookie token, so a leaked table cannot be used to log in
+  id: text("id").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: time("expires_at").notNull(),
+});
