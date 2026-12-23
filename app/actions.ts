@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { addAttachment, removeAttachment } from "../lib/attachments";
 import { deleteDocument, shareDocument } from "../lib/documents";
 import { AppError } from "../lib/errors";
 import { formAction } from "../lib/handlers";
@@ -34,5 +35,17 @@ export const remove = formAction(async (id: string) => {
 
 export const share = formAction(async (id: string, _error: string, form: FormData) => {
   await shareDocument(id, (await requireUser()).id, form.get("email"), form.get("role"));
+  revalidatePath(`/documents/${id}`);
+});
+
+export const attach = formAction(async (id: string, _error: string, form: FormData) => {
+  const user = await requireUser();
+  await limit(`attach:${user.id}`, 20);
+  await addAttachment(id, user.id, form.get("file"));
+  revalidatePath(`/documents/${id}`);
+});
+
+export const detach = formAction(async (id: string, _error: string, form: FormData) => {
+  await removeAttachment(String(form.get("attachment")), (await requireUser()).id);
   revalidatePath(`/documents/${id}`);
 });

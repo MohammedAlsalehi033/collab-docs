@@ -6,6 +6,12 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { documentShares, documents, documentVersions, rateLimits, users } from "../db/schema";
 import { findDocument } from "../lib/access";
 import {
+  addAttachment,
+  downloadAttachment,
+  listAttachments,
+  removeAttachment,
+} from "../lib/attachments";
+import {
   copyDocument,
   createDocument,
   deleteDocument,
@@ -23,6 +29,14 @@ import { limit } from "../lib/rate-limit";
 // A real Postgres in memory, built from the same migrations as production.
 const { db } = vi.hoisted(() => ({ db: {} as ReturnType<typeof drizzle> }));
 vi.mock("../db", () => ({ db }));
+
+// Stands in for Vercel Blob.
+const { files } = vi.hoisted(() => ({ files: new Map<string, File>() }));
+vi.mock("@vercel/blob", () => ({
+  put: async (path: string, file: File) => files.set(path, file),
+  get: async (path: string) => files.has(path) && { stream: files.get(path)!.stream() },
+  del: async (paths: string | string[]) => [paths].flat().forEach((path) => files.delete(path)),
+}));
 
 const content = {
   type: "doc",
@@ -284,4 +298,42 @@ test("viewers and outsiders cannot see or restore earlier versions", async () =>
   await fails(listVersions(id, carol), 403);
   await fails(restoreVersion(id, carol, { restore: 1, version: 1 }), 403);
   await fails(listVersions(id, dave), 404);
+});
+
+const attach = (user: string, parts = ["hello"]) => addAttachment(id, user, new File(parts, "budget é.pdf"));
+
+test("everyone with access can download attachments, but viewers cannot change them", async () => {
+  await attach(bob);
+  const [file] = await listAttachments(id, carol);
+  expect(file).toMatchObject({ name: "budget é.pdf", size: 5 });
+  const response = await downloadAttachment(file.id, carol);
+  expect(await response.text()).toBe("hello");
+  expect(response.headers.get("Content-Disposition")).toBe("attachment; filename*=UTF-8''budget%20%C3%A9.pdf");
+
+  await fails(attach(carol), 403);
+  await fails(removeAttachment(file.id, carol), 403);
+  await fails(attach(dave), 404);
+  await fails(listAttachments(id, dave), 404);
+  await fails(downloadAttachment(file.id, dave), 404);
+  await fails(removeAttachment(file.id, dave), 404);
+  await fails(downloadAttachment("not-an-id", alice), 404);
+
+  await removeAttachment(file.id, alice);
+  expect(await listAttachments(id, alice)).toEqual([]);
+  expect(files.size).toBe(0);
+});
+
+test("missing, empty and too large attachments are rejected", async () => {
+  await fails(addAttachment(id, alice, null), 400);
+  await fails(attach(alice, []), 400);
+  await fails(attach(alice, ["x".repeat(4 * 1024 * 1024 + 1)]), 413);
+});
+
+test("stored files are deleted with their document", async () => {
+  await attach(alice);
+  await attach(bob);
+  await fails(deleteDocument(id, bob), 403);
+  expect(files.size).toBe(2);
+  await deleteDocument(id, alice);
+  expect(files.size).toBe(0);
 });

@@ -85,6 +85,21 @@ export const documentVersions = pgTable(
   (t) => [primaryKey({ columns: [t.documentId, t.version] })],
 );
 
+// Files added to a document. The file itself is in Vercel Blob, see lib/attachments.ts
+export const attachments = pgTable(
+  "attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    size: integer("size").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("attachments_document_id_idx").on(t.documentId)],
+);
+
 export const sessions = pgTable("sessions", {
   // SHA-256 of the cookie token, so a leaked table cannot be used to log in
   id: text("id").primaryKey(),

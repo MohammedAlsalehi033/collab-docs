@@ -3,6 +3,7 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "../db";
 import { documentShares, documents, documentVersions, users } from "../db/schema";
 import { requireRole } from "./access";
+import { deleteFiles } from "./attachments";
 import { parseContent } from "./content";
 import { AppError } from "./errors";
 import { canHold, hold } from "./lock";
@@ -155,9 +156,10 @@ export async function restoreVersion(id: string, userId: string, input: RestoreI
   return saveDocument(id, userId, { ...earlier, version: input?.version }, true);
 }
 
-/** Shares are removed with the document. */
+/** Shares and attachments are removed with the document. */
 export async function deleteDocument(id: string, userId: string) {
   await requireRole(id, userId, "owner");
+  await deleteFiles(id);
   await db.delete(documents).where(eq(documents.id, id));
 }
 

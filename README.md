@@ -2,7 +2,7 @@
 
 A lightweight collaborative document editor, built with Next.js and TypeScript.
 
-Work in progress: login, documents, the rich-text editor, sharing, file import, the edit lock, rate limits, export, copies, search and version history work.
+Work in progress: login, documents, the rich-text editor, sharing, file import, attachments, the edit lock, rate limits, export, copies, search and version history work.
 
 ## Run locally
 
@@ -49,10 +49,20 @@ Owners and editors can open **History** and restore an earlier version.
 - Restoring adds a new version, so nothing is lost and it can be undone.
 - Viewers cannot see the history, because it may contain text that was removed on purpose.
 
+## Attachments
+
+Owners and editors can attach any type of file to a document, up to 4 MB each. Everyone with access to the document can download them.
+
+- Files are kept in [Vercel Blob](https://vercel.com/docs/vercel-blob). Downloads go through the app, which checks access first.
+- The demo uses a public store, so anyone who had a file's Blob URL could open it. The app never shows that URL and its path is random, but real data should use a private store (`access` in `lib/attachments.ts`).
+- They are deleted with their document, and are not included when a document is copied.
+- To use attachments, create a **public** Blob store and set `BLOB_READ_WRITE_TOKEN`. Everything else works without it.
+
 ## Rate limits
 
 - Sign-in: 10 attempts per minute from one network address.
 - New and imported documents: 20 per minute for each user.
+- Attachments: 20 uploads per minute for each user.
 - Saves: 120 per minute for each user. Autosave retries by itself.
 
 These limit abuse such as password guessing. They do not stop a real DDoS attack, which has to be handled by the hosting provider.

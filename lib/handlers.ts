@@ -23,7 +23,7 @@ export function api<Args extends unknown[]>(run: (...args: Args) => Promise<unkn
   };
 }
 
-/** An API route for one document: checks the sign-in and reads the JSON body. */
+/** An API route for one document or attachment: checks the sign-in and reads the JSON body. */
 export function documentApi(run: (id: string, userId: string, input: any) => Promise<unknown>) {
   return api(async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
     const user = await getUser();

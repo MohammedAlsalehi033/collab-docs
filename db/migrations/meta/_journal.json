@@ -29,6 +29,13 @@
       "when": 1798026021197,
       "tag": "0003_document_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798026214539,
+      "tag": "0004_attachments",
+      "breakpoints": true
     }
   ]
 }
