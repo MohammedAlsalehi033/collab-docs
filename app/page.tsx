@@ -1,6 +1,7 @@
 import { listOwned, listShared } from "../lib/documents";
 import { requireUser } from "../lib/session";
 import { logout } from "./actions";
+import { DeleteButton } from "./delete-button";
 
 type Item = { id: string; title: string; updatedAt: Date; owner?: string; role?: string };
 
@@ -15,6 +16,7 @@ function DocumentList({ items, empty }: { items: Item[]; empty: string }) {
             {item.owner && `${item.owner} · ${item.role} · `}
             {item.updatedAt.toISOString().slice(0, 10)}
           </span>
+          {!item.owner && <DeleteButton id={item.id} title={item.title} />}
         </li>
       ))}
     </ul>

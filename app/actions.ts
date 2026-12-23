@@ -1,11 +1,13 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "../db";
 import { users } from "../db/schema";
+import { deleteDocument } from "../lib/documents";
 import { verifyPassword } from "../lib/password";
-import { createSession, deleteSession } from "../lib/session";
+import { createSession, deleteSession, requireUser } from "../lib/session";
 
 export async function login(_error: string, form: FormData) {
   const email = String(form.get("email") ?? "").trim().toLowerCase();
@@ -21,4 +23,10 @@ export async function login(_error: string, form: FormData) {
 export async function logout() {
   await deleteSession();
   redirect("/login");
+}
+
+export async function removeDocument(id: string) {
+  const user = await requireUser();
+  await deleteDocument(id, user.id);
+  revalidatePath("/");
 }

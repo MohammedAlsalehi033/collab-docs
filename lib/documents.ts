@@ -82,3 +82,13 @@ export async function saveDocument(id: string, userId: string, input: SaveInput)
     ? { status: 200, version: saved.version }
     : { status: 409, error: "A newer version exists. Copy your changes, then reload." };
 }
+
+/** Only the owner can delete. Shares are removed with the document. */
+export async function deleteDocument(id: string, userId: string) {
+  if (!UUID.test(id)) return false;
+  const deleted = await db
+    .delete(documents)
+    .where(and(eq(documents.id, id), eq(documents.ownerId, userId)))
+    .returning({ id: documents.id });
+  return deleted.length > 0;
+}

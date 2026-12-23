@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { documentShares, users } from "../db/schema";
 import {
   createDocument,
+  deleteDocument,
   findDocument,
   listOwned,
   listShared,
@@ -102,4 +103,14 @@ test("owned and shared documents are listed separately", async () => {
     role: "editor",
   });
   expect(await listShared(dave)).toEqual([]);
+});
+
+test("only the owner can delete, and shares go with the document", async () => {
+  for (const user of [bob, carol, dave]) expect(await deleteDocument(id, user)).toBe(false);
+  expect(await findDocument(id, alice)).not.toBeNull();
+
+  expect(await deleteDocument(id, alice)).toBe(true);
+  expect(await findDocument(id, alice)).toBeNull();
+  expect((await listShared(bob)).map((item) => item.id)).not.toContain(id);
+  expect((await saveDocument(id, bob, { title: "x", content, version: 1 })).status).toBe(404);
 });
