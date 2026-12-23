@@ -1,0 +1,66 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const time = (name: string) => timestamp(name, { withTimezone: true });
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  password: text("password").notNull(),
+});
+
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default("Untitled"),
+    // Tiptap JSON
+    content: jsonb("content")
+      .notNull()
+      .default({ type: "doc", content: [{ type: "paragraph" }] }),
+    // Goes up on every save, so an outdated save can be rejected
+    version: integer("version").notNull().default(1),
+    // Edit lock: one person edits at a time
+    lockHolderId: uuid("lock_holder_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    lockExpiresAt: time("lock_expires_at"),
+    takeoverRequestedAt: time("takeover_requested_at"),
+    createdAt: time("created_at").notNull().defaultNow(),
+    updatedAt: time("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("documents_owner_id_idx").on(t.ownerId)],
+);
+
+// Who a document is shared with. The owner is only in documents.owner_id.
+export const documentShares = pgTable(
+  "document_shares",
+  {
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["editor", "viewer"] }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.documentId, t.userId] }),
+    index("document_shares_user_id_idx").on(t.userId),
+    check("document_shares_role_check", sql`${t.role} in ('editor', 'viewer')`),
+  ],
+);
