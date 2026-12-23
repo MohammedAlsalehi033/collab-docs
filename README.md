@@ -1,8 +1,21 @@
 # Collab Docs
 
-A lightweight collaborative document editor, built with Next.js and TypeScript.
+A simple document editor where people can write, share and edit documents.
 
-Work in progress: login, documents, the rich-text editor, sharing, file import, attachments, the edit lock, rate limits, export, copies, search and version history work.
+- Live app: https://collab-docs-mohammad-alsalehis-projects.vercel.app
+- Design and decisions: [ARCHITECTURE.md](ARCHITECTURE.md)
+- How I used AI: [AI_WORKFLOW.md](AI_WORKFLOW.md)
+- What works and what does not: [SUBMISSION.md](SUBMISSION.md)
+
+Built with Next.js, TypeScript, Tiptap for the editor and Postgres for the data.
+
+## Demo accounts
+
+- alice@example.com
+- bob@example.com
+- carol@example.com
+
+The password for all of them is `demo1234`.
 
 ## Run locally
 
@@ -16,11 +29,13 @@ npm run db:seed              # add the demo users
 npm run dev
 ```
 
-Then open http://localhost:3000. The demo accounts are shown on the login page.
+Then open http://localhost:3000 and sign in with a demo account.
+
+Attachments also need a file store, see [Attachments](#attachments). Everything else works without it.
 
 ## Edit lock
 
-One person edits a document at a time, and everyone else sees the changes within about 5 seconds.
+One person edits a document at a time. Everyone else sees the changes after about 5 seconds.
 
 - The first owner or editor to open a document can edit it. Others see who is editing.
 - When the owner opens a document that an editor is using, the editor's work is saved and the owner takes over. If the editor's page does not answer within 10 seconds, the owner gets the last saved version.
@@ -55,7 +70,7 @@ Owners and editors can attach any type of file to a document, up to 4 MB each. E
 
 - Files are kept in [Vercel Blob](https://vercel.com/docs/vercel-blob). Downloads go through the app, which checks access first.
 - The demo uses a public store, so anyone who had a file's Blob URL could open it. The app never shows that URL and its path is random, but real data should use a private store (`access` in `lib/attachments.ts`).
-- They are deleted with their document, and are not included when a document is copied.
+- Attachments are deleted with their document. They are not copied when you make a copy of a document.
 - To use attachments, create a **public** Blob store and set `BLOB_READ_WRITE_TOKEN`. Everything else works without it.
 
 ## Rate limits
