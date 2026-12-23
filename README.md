@@ -2,7 +2,7 @@
 
 A lightweight collaborative document editor, built with Next.js and TypeScript.
 
-Work in progress: login works; documents and sharing come next.
+Work in progress: login, documents and the rich-text editor work; sharing and file import come next.
 
 ## Run locally
 
@@ -17,3 +17,11 @@ npm run dev
 ```
 
 Then open http://localhost:3000. The demo accounts are shown on the login page.
+
+## Tests
+
+```bash
+npm test
+```
+
+The tests run against an in-memory Postgres, so they need no database setup.

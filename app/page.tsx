@@ -1,8 +1,29 @@
+import { listOwned, listShared } from "../lib/documents";
 import { requireUser } from "../lib/session";
 import { logout } from "./actions";
 
+type Item = { id: string; title: string; updatedAt: Date; owner?: string; role?: string };
+
+function DocumentList({ items, empty }: { items: Item[]; empty: string }) {
+  if (!items.length) return <p className="muted">{empty}</p>;
+  return (
+    <ul className="documents">
+      {items.map((item) => (
+        <li key={item.id}>
+          <a href={`/documents/${item.id}`}>{item.title}</a>
+          <span className="muted">
+            {item.owner && `${item.owner} · ${item.role} · `}
+            {item.updatedAt.toISOString().slice(0, 10)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default async function Home() {
   const user = await requireUser();
+  const [owned, shared] = await Promise.all([listOwned(user.id), listShared(user.id)]);
   return (
     <main>
       <header>
@@ -11,7 +32,13 @@ export default async function Home() {
           {user.name} <button>Sign out</button>
         </form>
       </header>
-      <p>No documents yet.</p>
+      <form action="/api/documents" method="post">
+        <button className="primary">New document</button>
+      </form>
+      <h2>Owned by me</h2>
+      <DocumentList items={owned} empty="You have no documents yet." />
+      <h2>Shared with me</h2>
+      <DocumentList items={shared} empty="Nothing has been shared with you yet." />
     </main>
   );
 }

@@ -9,3 +9,6 @@ next-env.d.ts
 
 # private working notes
 NOTES.md
+
+# local tool settings
+.claude
