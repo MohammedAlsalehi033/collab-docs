@@ -4,7 +4,7 @@
 
 - Live app: https://collab-docs-mohammad-alsalehis-projects.vercel.app
 - Source code: https://github.com/MohammedAlsalehi033/collab-docs
-- Video: ADD VIDEO LINK HERE
+- Video: https://drive.google.com/file/d/1RqSZdeZGl42vZog8jd-Yj7SPkJ7lAK3I/view
 
 ## Demo accounts
 
@@ -31,6 +31,7 @@ To try sharing:
 - `SUBMISSION.md`, this file
 - `live-url.txt` with the live app link
 - `video-url.txt` with the video link
+- `walkthrough.mp4`, the video itself
 - `screenshots` with pictures of the main screens
 
 ## What works
