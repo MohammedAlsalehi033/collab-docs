@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { documentShares, documents, users } from "../db/schema";
+import { documentShares, documents, rateLimits, users } from "../db/schema";
 import { findDocument } from "../lib/access";
 import {
   createDocument,
@@ -15,6 +15,7 @@ import {
   shareDocument,
 } from "../lib/documents";
 import { syncLock } from "../lib/lock";
+import { limit } from "../lib/rate-limit";
 
 // A real Postgres in memory, built from the same migrations as production.
 const { db } = vi.hoisted(() => ({ db: {} as ReturnType<typeof drizzle> }));
@@ -201,4 +202,15 @@ test("the owner takes over after 10 seconds if the editor does not answer", asyn
 test("viewers and outsiders cannot take the lock", async () => {
   expect(await edit(carol)).toMatchObject({ canEdit: false, mayEdit: false, holder: null });
   await fails(edit(dave), 404);
+});
+
+test("the rate limit blocks only the key that went over it, until the minute is over", async () => {
+  const uses = await Promise.allSettled([1, 2, 3, 4, 5].map(() => limit("a", 3)));
+  expect(uses.filter((use) => use.status === "fulfilled")).toHaveLength(3);
+  await fails(limit("a", 3), 429);
+  await limit("b", 3);
+
+  await db.update(rateLimits).set({ resetAt: sql`now() - interval '1 second'` });
+  await limit("a", 3);
+  expect(await db.select().from(rateLimits)).toMatchObject([{ key: "a", count: 1 }]);
 });

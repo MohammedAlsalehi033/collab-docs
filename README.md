@@ -2,7 +2,7 @@
 
 A lightweight collaborative document editor, built with Next.js and TypeScript.
 
-Work in progress: login, documents, the rich-text editor, sharing, file import and the edit lock work.
+Work in progress: login, documents, the rich-text editor, sharing, file import, the edit lock and rate limits work.
 
 ## Run locally
 
@@ -33,6 +33,14 @@ Only `.txt` and `.md` files can be imported, up to 500 KB each. Each file become
 - Markdown headings, bold, italic, lists, links, quotes and code keep their formatting.
 - Tables, task lists and raw HTML are kept as plain text. Images become links.
 - Word files (`.docx`) are out of scope.
+
+## Rate limits
+
+- Sign-in: 10 attempts per minute from one network address.
+- New and imported documents: 20 per minute for each user.
+- Saves: 120 per minute for each user. Autosave retries by itself.
+
+These limit abuse such as password guessing. They do not stop a real DDoS attack, which has to be handled by the hosting provider.
 
 ## Tests
 

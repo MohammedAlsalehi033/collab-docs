@@ -65,7 +65,7 @@ export function useDocument(id: string, initial: Content) {
       return true;
     } catch (thrown) {
       const { status, message } = thrown as AppError;
-      const retry = status >= 500;
+      const retry = status >= 500 || status === 429;
       doc.unsaved = true;
       setStatus(`Not saved. ${retry ? "Trying again..." : message}`);
       clearTimeout(timers.save);

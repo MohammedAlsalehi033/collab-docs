@@ -74,3 +74,10 @@ export const sessions = pgTable("sessions", {
     .references(() => users.id, { onDelete: "cascade" }),
   expiresAt: time("expires_at").notNull(),
 });
+
+// Counters live here because server instances do not share memory
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  resetAt: time("reset_at").notNull(),
+});
