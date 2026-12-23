@@ -14,22 +14,30 @@ The password for all of them is `demo1234`.
 - bob@example.com
 - carol@example.com
 
-To try sharing, sign in with one account in a normal window and another one in a private window.
+To try sharing:
+
+- Sign in as Alice in a normal window and as Bob in a private window.
+- As Alice, create a document and share it with `bob@example.com` as editor.
+- Open it as Bob while Alice has it open. Bob can read it and sees who is editing.
+- Close it as Alice and click Edit as Bob. Now Bob can edit.
+- Open it again as Alice. Bob's work is saved and Alice takes over.
 
 ## What is included
 
-- Source code
+- `source-code.zip` with the source code
 - `README.md` with the setup steps and the features
 - `ARCHITECTURE.md` with the design and the decisions
 - `AI_WORKFLOW.md` with how I used AI
 - `SUBMISSION.md`, this file
-- A text file with the video link
+- `live-url.txt` with the live app link
+- `video-url.txt` with the video link
+- `screenshots` with pictures of the main screens
 
 ## What works
 
 - Sign in and sign out with the demo accounts
 - Create, rename, edit, save, reopen and delete documents
-- Bold, italic, underline, headings and lists
+- Bold, italic, underline, headings, lists, links, quotes, undo and redo
 - Import `.txt` and `.md` files up to 500 KB
 - Share a document as editor or viewer, change the role and remove access
 - Owned and shared documents are shown in separate lists
