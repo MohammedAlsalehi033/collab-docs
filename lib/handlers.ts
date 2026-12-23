@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { AppError } from "./errors";
+import { getUser } from "./session";
 
 // All errors from API routes and form actions end up here.
 function describe(error: unknown) {
@@ -20,6 +21,15 @@ export function api<Args extends unknown[]>(run: (...args: Args) => Promise<unkn
       return Response.json({ error: message }, { status });
     }
   };
+}
+
+/** An API route for one document: checks the sign-in and reads the JSON body. */
+export function documentApi(run: (id: string, userId: string, input: any) => Promise<unknown>) {
+  return api(async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
+    const user = await getUser();
+    if (!user) throw new AppError(401, "Please sign in again.");
+    return run((await params).id, user.id, await request.json().catch(() => null));
+  });
 }
 
 /** Wraps a form action: returns an error message, or "" when it worked. */

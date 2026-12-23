@@ -2,7 +2,7 @@
 
 A lightweight collaborative document editor, built with Next.js and TypeScript.
 
-Work in progress: login, documents, the rich-text editor and sharing and file import work.
+Work in progress: login, documents, the rich-text editor, sharing, file import and the edit lock work.
 
 ## Run locally
 
@@ -17,6 +17,14 @@ npm run dev
 ```
 
 Then open http://localhost:3000. The demo accounts are shown on the login page.
+
+## Edit lock
+
+One person edits a document at a time, and everyone else sees the changes within about 5 seconds.
+
+- The first owner or editor to open a document can edit it. Others see who is editing.
+- When the owner opens a document that an editor is using, the editor's work is saved and the owner takes over. If the editor's page does not answer within 10 seconds, the owner gets the last saved version.
+- The lock is released on leaving the page, after 2 minutes without typing, or 15 seconds after the page stops responding.
 
 ## File import
 

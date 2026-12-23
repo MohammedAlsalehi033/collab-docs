@@ -2,11 +2,11 @@ import type { JSONContent } from "@tiptap/core";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { documentShares, documents, users } from "../db/schema";
+import { requireRole } from "./access";
 import { parseContent } from "./content";
 import { AppError } from "./errors";
+import { canHold, hold } from "./lock";
 import { findUserByEmail } from "./users";
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const cleanTitle = (title: string) => title.trim().slice(0, 200) || "Untitled";
 
@@ -44,33 +44,6 @@ export function listShared(userId: string) {
     .orderBy(desc(documents.updatedAt));
 }
 
-/** Returns the document with the user's role, or null if they have no access. */
-export async function findDocument(id: string, userId: string) {
-  if (!UUID.test(id)) return null;
-  const [row] = await db
-    .select({ document: documents, sharedRole: documentShares.role })
-    .from(documents)
-    .leftJoin(
-      documentShares,
-      and(eq(documentShares.documentId, documents.id), eq(documentShares.userId, userId)),
-    )
-    .where(eq(documents.id, id));
-  if (!row) return null;
-  const role: Role | null = row.document.ownerId === userId ? "owner" : row.sharedRole;
-  return role && { ...row.document, role };
-}
-
-type Role = "owner" | "editor" | "viewer";
-
-/** Every change goes through here, so the access rules live in one place. */
-async function requireRole(id: string, userId: string, ...allowed: Role[]) {
-  const document = await findDocument(id, userId);
-  if (!document) throw new AppError(404, "Document not found.");
-  if (!allowed.includes(document.role)) {
-    throw new AppError(403, "You do not have permission to do this.");
-  }
-}
-
 type SaveInput = { title?: unknown; content?: unknown; version?: unknown } | null;
 
 export async function saveDocument(id: string, userId: string, input: SaveInput) {
@@ -80,7 +53,7 @@ export async function saveDocument(id: string, userId: string, input: SaveInput)
     throw new AppError(400, "This document is not valid.");
   }
 
-  // Matching on the version means an outdated save can never overwrite a newer one.
+  // The lock and the version make sure a save can never overwrite someone else's work.
   const [saved] = await db
     .update(documents)
     .set({
@@ -88,10 +61,15 @@ export async function saveDocument(id: string, userId: string, input: SaveInput)
       content: parseContent(input.content),
       version: sql`${documents.version} + 1`,
       updatedAt: new Date(),
+      ...hold(userId),
     })
-    .where(and(eq(documents.id, id), eq(documents.version, input.version as number)))
+    .where(
+      and(eq(documents.id, id), eq(documents.version, input.version as number), canHold(userId)),
+    )
     .returning({ version: documents.version });
-  if (!saved) throw new AppError(409, "A newer version exists. Copy your changes, then reload.");
+  if (!saved) {
+    throw new AppError(409, "Someone else has edited this. Copy your changes, then reload.");
+  }
   return saved;
 }
 

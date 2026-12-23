@@ -1,18 +1,20 @@
 import { PGlite } from "@electric-sql/pglite";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { documentShares, users } from "../db/schema";
+import { documentShares, documents, users } from "../db/schema";
+import { findDocument } from "../lib/access";
 import {
   createDocument,
   deleteDocument,
-  findDocument,
   listOwned,
   listPeople,
   listShared,
   saveDocument,
   shareDocument,
 } from "../lib/documents";
+import { syncLock } from "../lib/lock";
 
 // A real Postgres in memory, built from the same migrations as production.
 const { db } = vi.hoisted(() => ({ db: {} as ReturnType<typeof drizzle> }));
@@ -90,7 +92,7 @@ test("only the owner and editors can save", async () => {
 
 test("an outdated save is rejected and changes nothing", async () => {
   await save(alice, { title: "Newer" });
-  await fails(save(bob, { title: "Older" }), 409);
+  await fails(save(alice, { title: "Older" }), 409);
   expect((await findDocument(id, alice))?.title).toBe("Newer");
 });
 
@@ -138,4 +140,65 @@ test("sharing is limited to the owner and to valid input", async () => {
   await fails(shareDocument(id, alice, "alice@test", "viewer"), 400);
   await fails(shareDocument(id, alice, "dave@test", "owner"), 400);
   expect(await roleOf(dave)).toBeUndefined();
+});
+
+const edit = (user: string) => syncLock(id, user, { action: "edit", version: 1 });
+const release = (user: string) => syncLock(id, user, { action: "release", version: 1 });
+/** Moves the lock's clock forward. */
+const wait = (seconds: number) => {
+  const earlier = sql`make_interval(secs => ${seconds})`;
+  return db.update(documents).set({
+    lockExpiresAt: sql`${documents.lockExpiresAt} - ${earlier}`,
+    takeoverRequestedAt: sql`${documents.takeoverRequestedAt} - ${earlier}`,
+  });
+};
+
+test("among editors, the first one gets the lock until they release it", async () => {
+  await shareDocument(id, alice, "dave@test", "editor");
+  expect(await edit(bob)).toMatchObject({ canEdit: true, holder: "Bob" });
+  expect(await edit(dave)).toMatchObject({ canEdit: false, holder: "Bob", takeover: false });
+  await fails(save(dave), 409);
+  await release(dave); // only the holder can release
+  expect((await edit(dave)).canEdit).toBe(false);
+  await release(bob);
+  expect((await edit(dave)).canEdit).toBe(true);
+});
+
+test("the lock expires when its holder stops checking in", async () => {
+  await shareDocument(id, alice, "dave@test", "editor");
+  await edit(bob);
+  await wait(10);
+  expect((await edit(dave)).canEdit).toBe(false);
+  await wait(16);
+  expect((await edit(dave)).canEdit).toBe(true);
+  await fails(save(bob), 409);
+});
+
+test("the owner takes over after the editor's work is saved", async () => {
+  await edit(bob);
+  expect(await edit(alice)).toMatchObject({ canEdit: false, holder: "Bob" });
+  expect(await edit(bob)).toMatchObject({ canEdit: true, takeover: true });
+  await save(bob, { title: "Bob's work" });
+  await release(bob);
+  expect((await edit(bob)).canEdit).toBe(false); // reserved for the owner
+
+  const state = await edit(alice);
+  expect(state).toMatchObject({ canEdit: true, holder: "Alice", takeover: false });
+  expect(state.document).toMatchObject({ title: "Bob's work", version: 2 });
+  await fails(save(bob, { version: 2 }), 409);
+});
+
+test("the owner takes over after 10 seconds if the editor does not answer", async () => {
+  await edit(bob);
+  await edit(alice);
+  await wait(9);
+  expect((await edit(alice)).canEdit).toBe(false);
+  await wait(2);
+  expect((await edit(alice)).canEdit).toBe(true);
+  expect((await edit(bob)).canEdit).toBe(false);
+});
+
+test("viewers and outsiders cannot take the lock", async () => {
+  expect(await edit(carol)).toMatchObject({ canEdit: false, mayEdit: false, holder: null });
+  await fails(edit(dave), 404);
 });
