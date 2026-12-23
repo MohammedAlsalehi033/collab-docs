@@ -141,6 +141,11 @@ export function useDocument(id: string, initial: Content) {
     );
   }
 
+  // Keeps the browser tab, and the file name when saving as PDF, up to date after a rename.
+  useEffect(() => {
+    document.title = title || "Untitled";
+  }, [title]);
+
   useEffect(() => {
     if (!editor) return;
     const resume = () => enqueue(check);
@@ -151,12 +156,19 @@ export function useDocument(id: string, initial: Content) {
       const body = JSON.stringify({ action: "release", version: doc.version });
       if (doc.canEdit) navigator.sendBeacon(`${url}/lock`, body);
     };
+    const saveNow = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+      event.preventDefault(); // the browser would save the web page
+      enqueue(save);
+    };
     resume();
+    document.addEventListener("keydown", saveNow);
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("beforeunload", warn);
     window.addEventListener("pagehide", release);
     return () => {
       clearTimeout(timers.check);
+      document.removeEventListener("keydown", saveNow);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("pagehide", release);
@@ -202,10 +214,7 @@ export function useDocument(id: string, initial: Content) {
       link.click();
       URL.revokeObjectURL(link.href);
     },
-    exportPdf() {
-      document.title = title; // the browser suggests this as the file name
-      window.print();
-    },
+    exportPdf: () => window.print(),
     async leave() {
       await enqueue(save);
       window.location.href = "/";

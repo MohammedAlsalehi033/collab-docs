@@ -26,7 +26,7 @@ export function ImportButton({ accept, hint }: { accept: string; hint: string })
     <>
       <label className="button">
         Import file
-        <input type="file" accept={accept} onChange={upload} />
+        <input type="file" accept={accept} disabled={busy} onChange={upload} />
       </label>
       <span className="muted">{busy ? "Importing..." : hint}</span>
       <span role="alert">{error}</span>

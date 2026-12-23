@@ -1,6 +1,7 @@
 import { listOwned, listShared } from "../lib/documents";
 import { importRules } from "../lib/import";
 import { requireUser } from "../lib/session";
+import { timeAgo } from "../lib/time";
 import { logout } from "./actions";
 import { DeleteButton } from "./delete-button";
 import { ImportButton } from "./import-button";
@@ -16,7 +17,9 @@ function DocumentList({ items, empty }: { items: Item[]; empty: string }) {
           <a href={`/documents/${item.id}`}>{item.title}</a>
           <span className="muted">
             {item.owner && `${item.owner} · ${item.role} · `}
-            {item.updatedAt.toISOString().slice(0, 10)}
+            <time dateTime={item.updatedAt.toISOString()} title={item.updatedAt.toUTCString()}>
+              {timeAgo(item.updatedAt)}
+            </time>
           </span>
           {!item.owner && <DeleteButton id={item.id} title={item.title} />}
         </li>
@@ -51,9 +54,10 @@ export default async function Home({ searchParams }: Props) {
       <form className="search">
         <input type="search" name="q" aria-label="Search" placeholder="Search titles and text" defaultValue={search} />
         <button>Search</button>
+        {search && <a href="/">Clear</a>}
       </form>
       <h2>Owned by me</h2>
-      <DocumentList items={owned} empty={search ? "No matches." : "You have no documents yet."} />
+      <DocumentList items={owned} empty={search ? "No matches." : "You have no documents yet. Create one or import a file to start."} />
       <h2>Shared with me</h2>
       <DocumentList items={shared} empty={search ? "No matches." : "Nothing has been shared with you yet."} />
     </main>

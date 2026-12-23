@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { findDocument } from "../../../lib/access";
 import { listAttachments, MAX_MB } from "../../../lib/attachments";
 import { listPeople } from "../../../lib/documents";
@@ -8,9 +9,20 @@ import { AttachmentsDialog } from "./attachments-dialog";
 import { DocumentEditor } from "./editor";
 import { ShareDialog } from "./share-dialog";
 
-export default async function DocumentPage({ params }: { params: Promise<{ id: string }> }) {
+type Props = { params: Promise<{ id: string }> };
+
+// Cached, so the page and its title share one query.
+const load = cache(async (id: string) => {
   const user = await requireUser();
-  const document = await findDocument((await params).id, user.id);
+  return { user, document: await findDocument(id, user.id) };
+});
+
+export async function generateMetadata({ params }: Props) {
+  return { title: (await load((await params).id)).document?.title };
+}
+
+export default async function DocumentPage({ params }: Props) {
+  const { user, document } = await load((await params).id);
   if (!document) notFound();
   return (
     <DocumentEditor

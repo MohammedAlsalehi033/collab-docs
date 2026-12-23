@@ -66,11 +66,33 @@ button,
   cursor: pointer;
 }
 
+button:hover,
+.button:hover {
+  background: #f6f8fa;
+}
+
+button:disabled,
+.button:has(:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+a {
+  color: #0969da;
+}
+
+:focus-visible,
+.button:focus-within {
+  outline: 2px solid #0969da;
+  outline-offset: 1px;
+}
+
 [role="alert"] {
   color: #b42318;
 }
 
-.primary {
+.primary,
+.primary:hover {
   color: #fff;
   background: #1f2328;
 }
@@ -127,6 +149,20 @@ button,
   overflow-wrap: anywhere;
 }
 
+/* An empty document */
+.tiptap[contenteditable="true"] > p:only-child:has(> br:only-child)::before {
+  content: "Start writing...";
+  float: left;
+  height: 0;
+  color: #656d76;
+}
+
+.tiptap blockquote {
+  margin-left: 0;
+  padding-left: 1rem;
+  border-left: 3px solid #d0d7de;
+}
+
 .rows > li > :first-child {
   flex: 1;
   overflow-wrap: anywhere;
@@ -179,10 +215,6 @@ header + .actions {
 
 .button {
   margin: 0;
-}
-
-.button:focus-within {
-  outline: 2px solid #0969da;
 }
 
 .button input {
