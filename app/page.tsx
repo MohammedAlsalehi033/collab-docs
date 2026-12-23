@@ -1,7 +1,9 @@
 import { listOwned, listShared } from "../lib/documents";
+import { importRules } from "../lib/import";
 import { requireUser } from "../lib/session";
 import { logout } from "./actions";
 import { DeleteButton } from "./delete-button";
+import { ImportButton } from "./import-button";
 
 type Item = { id: string; title: string; updatedAt: Date; owner?: string; role?: string };
 
@@ -34,9 +36,12 @@ export default async function Home() {
           {user.name} <button>Sign out</button>
         </form>
       </header>
-      <form action="/api/documents" method="post">
-        <button className="primary">New document</button>
-      </form>
+      <div className="actions">
+        <form action="/api/documents" method="post">
+          <button className="primary">New document</button>
+        </form>
+        <ImportButton {...importRules} />
+      </div>
       <h2>Owned by me</h2>
       <DocumentList items={owned} empty="You have no documents yet." />
       <h2>Shared with me</h2>

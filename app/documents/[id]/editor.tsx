@@ -3,6 +3,8 @@
 import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { extensions } from "../../../lib/content";
+import type { AppError } from "../../../lib/errors";
+import { send } from "../../../lib/send";
 import { Toolbar } from "./toolbar";
 
 type Props = {
@@ -29,25 +31,22 @@ export function DocumentEditor({ id, title, content, version, canEdit, children 
       unsaved.current = false;
       setStatus("Saving...");
       try {
-        const response = await fetch(`/api/documents/${id}`, {
+        const response = await send(`/api/documents/${id}`, {
           method: "PATCH",
           body: JSON.stringify(latest.current),
         });
-        if (response.status >= 500) throw new Error();
-        const body = await response.json();
-        if (response.ok) {
-          latest.current.version = body.version;
-          setStatus(unsaved.current ? "Unsaved changes" : "Saved");
-          return true;
-        }
-        setStatus(`Not saved. ${body.error}`);
-      } catch {
-        setStatus("Not saved. Trying again...");
+        latest.current.version = (await response.json()).version;
+        setStatus(unsaved.current ? "Unsaved changes" : "Saved");
+        return true;
+      } catch (thrown) {
+        const { status, message } = thrown as AppError;
+        const retry = status >= 500;
+        unsaved.current = true;
+        setStatus(`Not saved. ${retry ? "Trying again..." : message}`);
         clearTimeout(timer.current);
-        timer.current = setTimeout(save, 5000);
+        if (retry) timer.current = setTimeout(save, 5000);
+        return false;
       }
-      unsaved.current = true;
-      return false;
     });
     return queue.current;
   }

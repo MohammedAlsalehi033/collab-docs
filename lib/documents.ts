@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { documentShares, documents, users } from "../db/schema";
@@ -7,10 +8,14 @@ import { findUserByEmail } from "./users";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export async function createDocument(ownerId: string) {
+const cleanTitle = (title: string) => title.trim().slice(0, 200) || "Untitled";
+
+type NewDocument = { title?: string; content?: JSONContent };
+
+export async function createDocument(ownerId: string, { title = "", content }: NewDocument = {}) {
   const [document] = await db
     .insert(documents)
-    .values({ ownerId })
+    .values({ ownerId, title: cleanTitle(title), content })
     .returning({ id: documents.id });
   return document.id;
 }
@@ -71,8 +76,7 @@ type SaveInput = { title?: unknown; content?: unknown; version?: unknown } | nul
 export async function saveDocument(id: string, userId: string, input: SaveInput) {
   await requireRole(id, userId, "owner", "editor");
 
-  const content = parseContent(input?.content);
-  if (!content || typeof input?.title !== "string" || !Number.isInteger(input.version)) {
+  if (typeof input?.title !== "string" || !Number.isInteger(input.version)) {
     throw new AppError(400, "This document is not valid.");
   }
 
@@ -80,8 +84,8 @@ export async function saveDocument(id: string, userId: string, input: SaveInput)
   const [saved] = await db
     .update(documents)
     .set({
-      title: input.title.trim().slice(0, 200) || "Untitled",
-      content,
+      title: cleanTitle(input.title),
+      content: parseContent(input.content),
       version: sql`${documents.version} + 1`,
       updatedAt: new Date(),
     })
