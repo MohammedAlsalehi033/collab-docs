@@ -53,7 +53,7 @@ test("empty files become empty documents", async () => {
 });
 
 test("other files are rejected with a clear message", async () => {
-  await expect(read("a.docx", "x")).rejects.toThrow("Only .txt and .md");
+  await expect(read("a.docx", "x")).rejects.toThrow("Choose a .txt or .md file");
   await expect(read("a.txt", "x".repeat(501 * 1024))).rejects.toThrow("up to 500 KB");
   await expect(read("a.txt", new Uint8Array([0xff, 0xfe, 0, 1]))).rejects.toThrow("not readable");
 });

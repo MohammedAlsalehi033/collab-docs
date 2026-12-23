@@ -42,12 +42,12 @@ const schema = getSchema(extensions);
 /** Every document is checked here before it is stored. */
 export function parseContent(content: unknown): JSONContent {
   if ((JSON.stringify(content)?.length ?? 0) > MAX_LENGTH) {
-    throw new AppError(413, "This document is too large.");
+    throw new AppError(413, "This document is too large to save. Split it into smaller documents.");
   }
   try {
     const node = schema.nodeFromJSON(content);
     node.check();
     if (node.type === schema.topNodeType) return node.toJSON();
   } catch {}
-  throw new AppError(400, "This document is not valid.");
+  throw new AppError(400, "This document contains something the editor does not support.");
 }

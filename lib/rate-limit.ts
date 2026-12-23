@@ -22,6 +22,6 @@ export async function limit(key: string, perMinute: number) {
     .returning({ count });
   if (used.count === 1) await db.delete(rateLimits).where(lt(resetAt, sql`now()`));
   if (used.count > perMinute) {
-    throw new AppError(429, "Too many requests. Please try again in a minute.");
+    throw new AppError(429, "Too many requests in a short time. Wait a minute, then try again.");
   }
 }

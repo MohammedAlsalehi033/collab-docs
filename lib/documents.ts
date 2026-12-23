@@ -97,7 +97,7 @@ export async function saveDocument(
       .where(and(eq(documents.id, id), eq(documents.version, version), canHold(userId)))
       .returning({ id: documents.id });
     if (!saved.length) {
-      throw new AppError(409, "Someone else has edited this. Copy your changes, then reload.");
+      throw new AppError(409, "Someone else has changed this document. Reload the page to see the latest version.");
     }
 
     // Autosave runs all the time, so one person's saves within 10 minutes share one version.
@@ -151,7 +151,7 @@ export async function restoreVersion(id: string, userId: string, input: RestoreI
     .where(
       and(eq(documentVersions.documentId, id), sql`${documentVersions.version}::text = ${String(input?.restore)}`),
     );
-  if (!earlier) throw new AppError(404, "Version not found.");
+  if (!earlier) throw new AppError(404, "This version no longer exists. Open the history again.");
   return saveDocument(id, userId, { ...earlier, version: input?.version }, true);
 }
 
@@ -176,7 +176,7 @@ export async function shareDocument(id: string, ownerId: string, email: unknown,
   await requireRole(id, ownerId, "owner");
 
   const person = await findUserByEmail(email);
-  if (!person) throw new AppError(404, "No user has this email address.");
+  if (!person) throw new AppError(404, "No account uses this email address. Check the spelling.");
   if (person.id === ownerId) throw new AppError(400, "You already own this document.");
 
   if (role === "none") {

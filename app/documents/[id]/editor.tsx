@@ -16,7 +16,7 @@ type Props = {
 
 export function DocumentEditor({ id, children, ...initial }: Props) {
   const page = useDocument(id, initial);
-  const { editor, title, status, lock, handedOver, waiting, rename, edit, leave } = page;
+  const { editor, title, status, error, lock, handedOver, waiting, rename, edit, leave } = page;
   const canEdit = lock?.canEdit ?? false;
   const canAsk = lock?.mayEdit && !waiting && (lock.isOwner || (!lock.holder && !lock.takeover));
   return (
@@ -49,6 +49,7 @@ export function DocumentEditor({ id, children, ...initial }: Props) {
         <button onClick={page.exportMarkdown}>Export Markdown</button>
         <button onClick={page.exportPdf}>Export PDF</button>
       </div>
+      {error && <p role="alert">{error}</p>}
       {lock && !canEdit && (lock.mayEdit || lock.holder) && (
         <p className="notice" role="status">
           <span>

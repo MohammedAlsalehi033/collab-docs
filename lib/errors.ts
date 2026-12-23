@@ -7,3 +7,7 @@ export class AppError extends Error {
     this.status = status;
   }
 }
+
+export const SERVER_PROBLEM = "Something went wrong on our side. Try again in a moment.";
+export const NO_CONNECTION =
+  "We cannot reach the server. Check your internet connection, then try again.";

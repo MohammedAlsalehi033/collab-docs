@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { extensions } from "../../../lib/content";
 import type { AppError } from "../../../lib/errors";
 import type { LockState } from "../../../lib/lock";
+import { markdown } from "../../../lib/markdown";
 import { send } from "../../../lib/send";
 import type { Version } from "./history-dialog";
 
@@ -18,6 +19,7 @@ type Content = { title: string; content: JSONContent; version: number };
 export function useDocument(id: string, initial: Content) {
   const [title, setTitle] = useState(initial.title);
   const [status, setStatus] = useState("Opening...");
+  const [error, setError] = useState("");
   const [lock, setLock] = useState<LockState>();
   const [versions, setVersions] = useState<Version[]>([]);
   const [handedOver, setHandedOver] = useState(false);
@@ -64,12 +66,18 @@ export function useDocument(id: string, initial: Content) {
       const body = JSON.stringify({ title, content, version });
       doc.version = (await (await send(url, { method: "PATCH", body })).json()).version;
       setStatus(doc.unsaved ? "Unsaved changes" : "Saved");
+      setError("");
       return true;
     } catch (thrown) {
       const { status, message } = thrown as AppError;
-      const retry = status >= 500 || status === 429;
+      const retry = status >= 500 || status === 429 || status === 401;
       doc.unsaved = true;
-      setStatus(`Not saved. ${retry ? "Trying again..." : message}`);
+      setStatus("Not saved");
+      setError(
+        retry
+          ? `${message} Your text is still here, and we keep trying to save it.`
+          : `${message} Copy your unsaved text first, or it will be lost.`,
+      );
       clearTimeout(timers.save);
       if (retry) timers.save = setTimeout(() => enqueue(save), RETRY_AFTER);
       return false;
@@ -80,11 +88,12 @@ export function useDocument(id: string, initial: Content) {
   function afterSave(task: () => Promise<unknown>) {
     return enqueue(async () => {
       if (!(await save())) return false;
+      setError("");
       try {
         await task();
         return true;
       } catch (thrown) {
-        alert((thrown as AppError).message);
+        setError((thrown as AppError).message);
         return false;
       }
     });
@@ -124,6 +133,7 @@ export function useDocument(id: string, initial: Content) {
       // Signed out, deleted or no longer shared: reloading shows the right page.
       const { status } = thrown as AppError;
       if ((status === 401 || status === 404) && !doc.unsaved) return window.location.reload();
+      if (!doc.unsaved) setStatus("Connection problem. Trying again...");
     }
     timers.check = setTimeout(
       () => enqueue(check),
@@ -157,6 +167,7 @@ export function useDocument(id: string, initial: Content) {
     editor,
     title,
     status,
+    error,
     lock,
     versions,
     handedOver,
@@ -184,8 +195,7 @@ export function useDocument(id: string, initial: Content) {
         await send(`${url}/versions`, { method: "POST", body });
         await check(); // loads the restored content
       }),
-    async exportMarkdown() {
-      const { markdown } = await import("../../../lib/markdown");
+    exportMarkdown() {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([markdown.serialize(editor!.getJSON())]));
       link.download = `${title || "Untitled"}.md`;

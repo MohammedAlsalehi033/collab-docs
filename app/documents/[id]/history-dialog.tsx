@@ -7,7 +7,7 @@ type Props = {
   versions: Version[];
   canRestore: boolean;
   load: () => Promise<unknown>;
-  restore: (version: number) => Promise<unknown>;
+  restore: (version: number) => void;
 };
 
 export function HistoryDialog({ versions, canRestore, load, restore }: Props) {
@@ -28,7 +28,12 @@ export function HistoryDialog({ versions, canRestore, load, restore }: Props) {
               </span>
               {i === 0 && <span className="muted">Current</span>}
               {i > 0 && canRestore && (
-                <button onClick={async () => (await restore(version)) && dialog.current?.close()}>
+                <button
+                  onClick={() => {
+                    dialog.current?.close();
+                    restore(version);
+                  }}
+                >
                   Restore
                 </button>
               )}

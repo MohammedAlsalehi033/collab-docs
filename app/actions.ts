@@ -16,7 +16,7 @@ export const login = formAction(async (_error: string, form: FormData) => {
   await limit(`login:${(await headers()).get("x-forwarded-for")}`, 10);
   const user = await findUserByEmail(form.get("email"));
   if (!user || !(await verifyPassword(String(form.get("password")), user.password))) {
-    throw new AppError(401, "Wrong email or password.");
+    throw new AppError(401, "This email and password do not match. Check both and try again.");
   }
   await createSession(user.id);
   redirect("/");
